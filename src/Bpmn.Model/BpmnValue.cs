@@ -38,7 +38,7 @@ public sealed record BpmnValue(
 
     /// <summary>Wraps an integer, the shape multi-instance cardinality and loop indices use.</summary>
     public static BpmnValue FromInteger(int value) =>
-    new(BpmnValuePresence.Present, BpmnValueTypes.Integer, JsonSerializer.SerializeToElement(value));
+    new(BpmnValuePresence.Present, BpmnValueTypes.Integer, JsonSerializer.SerializeToElement(value, BpmnValueJsonContext.Default.Int32));
 
     /// <summary>A read the host answered but refused to disclose, with its own fault verdict.</summary>
     public static BpmnValue Refused(string faultCode, string message)

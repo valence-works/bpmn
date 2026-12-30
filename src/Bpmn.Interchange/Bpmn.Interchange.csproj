@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Reads and writes BPMN 2.0 XML over the Bpmn.Model object model, preserving BPMN DI layout and vendor extensionElements, with element-scoped import diagnostics. No dependencies.</Description>
+    <!-- Turns on the trim and AOT analyzers. Their findings fail the build, so the promise cannot rot. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL3050</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Bpmn.Model/Bpmn.Model.csproj" />
