@@ -25,6 +25,11 @@ An event names an error by `errorRef`. The reader resolves that ref to the error
 on the event definition, under `BpmnEventDefinitionProperties.Code`, with the error's name under
 `BpmnEventDefinitionProperties.Name`. An event definition without a ref carries no code.
 
+A ref that names no declared `<error>` is read as its own code. The reader notes it with an `Info`
+finding on the event, because a mistyped ref reads the same way and would otherwise show only at run
+time, as an error that no catcher matches. An `escalationRef` that names no `<escalation>` is treated
+the same.
+
 An error is raised in one of two ways. Bound work fails, and the host names the error it raised:
 
 ```csharp
