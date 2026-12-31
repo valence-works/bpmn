@@ -1105,6 +1105,7 @@ public sealed class BpmnXmlReader
     /// Notes an <c>errorRef</c> that names no declared <c>&lt;error&gt;</c>. Reading the ref as its own code loses
     /// nothing, so this is a note; but a mistyped ref reads the same way, and otherwise shows only at run time, as
     /// an error that no catcher matches. Call it only for an event that is kept: a dropped one has its own finding.
+    /// A note inside a subprocess that is dropped as a whole stays, as every other finding in such a body does.
     /// </summary>
     private static void ReportUndeclaredErrorRef(string subject, string id, XElement definition, IReadOnlyDictionary<string, BpmnErrorDeclaration> errorDeclarations, ReadContext context)
     {
