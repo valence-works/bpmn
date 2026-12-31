@@ -389,10 +389,10 @@ internal sealed class RetentionLog
             yield return tally.Discarded
                 ? new BpmnImportIssue(
                     BpmnImportIssueSeverity.Degraded,
-                    $"Discarded {tally.Nodes} {label} extension node{Plural(tally.Nodes)} across {tally.Elements} element{Plural(tally.Elements)} ({ns}); the read requested semantic fidelity.")
+                    $"Discarded {tally.Nodes} {label} extension node{Plural(tally.Nodes)} across {tally.Elements} element{Plural(tally.Elements)} ({ns}); the read requested semantic fidelity.") { Code = BpmnImportIssueCodes.ExtensionDiscarded }
                 : new BpmnImportIssue(
                     BpmnImportIssueSeverity.Info,
-                    $"Retained {tally.Nodes} {label} extension element{Plural(tally.Nodes)} across {tally.Elements} element{Plural(tally.Elements)} ({ns}).");
+                    $"Retained {tally.Nodes} {label} extension element{Plural(tally.Nodes)} across {tally.Elements} element{Plural(tally.Elements)} ({ns}).") { Code = BpmnImportIssueCodes.ExtensionRetained };
         }
     }
 
