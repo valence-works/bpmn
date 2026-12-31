@@ -123,12 +123,12 @@ public sealed class BpmnXmlReader
             var isExecutable = string.Equals((string?)processElement.Attribute("isExecutable"), "true", StringComparison.OrdinalIgnoreCase);
             var definition = BuildProcess(processElement, processId, isExecutable, messageSignalNames, escalationDeclarations, errorDeclarations, context);
             if (!isExecutable)
-                context.Report(BpmnImportIssueSeverity.Info, $"Process '{processId}' is not executable (isExecutable=\"false\"); it read as a documentation-only pool.", processId: processId);
+                context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.ProcessNotExecutable, $"Process '{processId}' is not executable (isExecutable=\"false\"); it read as a documentation-only pool.", processId: processId);
             built.Add(new BuiltProcess(processId, definition, isExecutable));
         }
 
         if (built.Count > 1)
-            context.Report(BpmnImportIssueSeverity.Info, $"Document declares {built.Count} processes: {string.Join(", ", built.Select(entry => $"'{entry.ProcessId}'"))}.");
+            context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.DocumentMultipleProcesses, $"Document declares {built.Count} processes: {string.Join(", ", built.Select(entry => $"'{entry.ProcessId}'"))}.");
 
         var collaboration = ResolveCollaboration(root, built, participants, messageFlowDeclarations, messageSignalNames, context);
 
@@ -183,14 +183,14 @@ public sealed class BpmnXmlReader
         {
             if (participant.ProcessRef is null)
             {
-                context.Report(BpmnImportIssueSeverity.Info, $"Participant '{participant.Id}'{Named(participant.Name)} declares no processRef; it read as a black-box pool with no process.", participant.Id);
+                context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.ParticipantProcessMissing, $"Participant '{participant.Id}'{Named(participant.Name)} declares no processRef; it read as a black-box pool with no process.", participant.Id);
                 pools.Add(new BpmnPool(participant.Id, participant.Name, processRef: null, isExecutable: false, extensions: participant.Extensions));
                 continue;
             }
 
             if (!byProcessId.TryGetValue(participant.ProcessRef, out var target))
             {
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Participant '{participant.Id}'{Named(participant.Name)} references process '{participant.ProcessRef}', which is not a process in this document; its pool was not read.", participant.Id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.ParticipantProcessUnknown, $"Participant '{participant.Id}'{Named(participant.Name)} references process '{participant.ProcessRef}', which is not a process in this document; its pool was not read.", participant.Id);
                 continue;
             }
 
@@ -205,7 +205,7 @@ public sealed class BpmnXmlReader
             if (entry.ReferencingParticipants.Count == 1)
                 entry.LanePoolId = entry.ReferencingParticipants[0].Id;
             else if (entry.ReferencingParticipants.Count > 1 && entry.Definition.Lanes.Count > 0)
-                context.Report(BpmnImportIssueSeverity.Info, $"Process '{entry.ProcessId}' is referenced by {entry.ReferencingParticipants.Count} participants; its lanes' pool ids were left unset (ambiguous).", processId: entry.ProcessId);
+                context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.LanePoolAmbiguous, $"Process '{entry.ProcessId}' is referenced by {entry.ReferencingParticipants.Count} participants; its lanes' pool ids were left unset (ambiguous).", processId: entry.ProcessId);
 
             if (entry.LanePoolId is { } poolId && entry.Definition.Lanes.Count > 0)
                 entry.Definition = entry.Definition with
@@ -239,7 +239,7 @@ public sealed class BpmnXmlReader
             if (source.Kind == MessageFlowEndpointKind.Unresolvable || target.Kind == MessageFlowEndpointKind.Unresolvable)
             {
                 var unresolved = source.Kind == MessageFlowEndpointKind.Unresolvable ? flow.SourceRef : flow.TargetRef;
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Message flow '{flow.FlowId}' references '{(string.IsNullOrWhiteSpace(unresolved) ? "(missing)" : unresolved)}', which resolves to no element or pool in this document; it was recorded nowhere.", flow.FlowId);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.MessageFlowEndpointUnknown, $"Message flow '{flow.FlowId}' references '{(string.IsNullOrWhiteSpace(unresolved) ? "(missing)" : unresolved)}', which resolves to no element or pool in this document; it was recorded nowhere.", flow.FlowId);
                 continue;
             }
 
@@ -251,7 +251,7 @@ public sealed class BpmnXmlReader
 
             if (source.Kind == MessageFlowEndpointKind.BlackBox || target.Kind == MessageFlowEndpointKind.BlackBox)
             {
-                context.Report(BpmnImportIssueSeverity.Info, $"Message flow '{flow.FlowId}' has a black-box pool endpoint; it read as documentation only.", flow.FlowId);
+                context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.MessageFlowBlackBoxEndpoint, $"Message flow '{flow.FlowId}' has a black-box pool endpoint; it read as documentation only.", flow.FlowId);
                 continue;
             }
 
@@ -259,9 +259,9 @@ public sealed class BpmnXmlReader
             // differ - or where either side names no message - can never meet. That is a finding, not a
             // silent loss of wiring; the resolved flow is recorded either way.
             if (source.MessageName is { } sourceName && target.MessageName is { } targetName && StringComparer.Ordinal.Equals(sourceName, targetName))
-                context.Report(BpmnImportIssueSeverity.Info, $"Message flow '{flow.FlowId}' wires '{source.ElementId}' to '{target.ElementId}' on message '{sourceName}'.", flow.FlowId);
+                context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.MessageFlowWired, $"Message flow '{flow.FlowId}' wires '{source.ElementId}' to '{target.ElementId}' on message '{sourceName}'.", flow.FlowId);
             else
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Message flow '{flow.FlowId}' wires '{source.ElementId}' (message {Quote(source.MessageName)}) to '{target.ElementId}' (message {Quote(target.MessageName)}); the send and receive message names differ, so no message can pass between them.", flow.FlowId);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.MessageFlowNamesDiffer, $"Message flow '{flow.FlowId}' wires '{source.ElementId}' (message {Quote(source.MessageName)}) to '{target.ElementId}' (message {Quote(target.MessageName)}); the send and receive message names differ, so no message can pass between them.", flow.FlowId);
         }
 
         if (collaborationElement is null && pools.Count == 0 && resolvedFlows.Count == 0)
@@ -421,7 +421,7 @@ public sealed class BpmnXmlReader
                         var name = ResolveMessageSignalName(messageEndDefinition, BpmnEventDefinitionTypes.Message, messageSignalNames);
                         if (name is null)
                         {
-                            context.Report(BpmnImportIssueSeverity.Degraded, $"Message end event '{id}' declares a message event definition with no resolvable name (missing or unresolvable messageRef); it read as a plain end event.", id);
+                            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.MessageNameUnresolved, $"Message end event '{id}' declares a message event definition with no resolvable name (missing or unresolvable messageRef); it read as a plain end event.", id);
                             elements.Add(new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(child)));
                             break;
                         }
@@ -440,7 +440,7 @@ public sealed class BpmnXmlReader
                         var name = ResolveMessageSignalName(signalEndDefinition, BpmnEventDefinitionTypes.Signal, messageSignalNames);
                         if (name is null)
                         {
-                            context.Report(BpmnImportIssueSeverity.Degraded, $"Signal end event '{id}' declares a signal event definition with no resolvable name (missing or unresolvable signalRef); it read as a plain end event.", id);
+                            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.SignalNameUnresolved, $"Signal end event '{id}' declares a signal event definition with no resolvable name (missing or unresolvable signalRef); it read as a plain end event.", id);
                             elements.Add(new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(child)));
                             break;
                         }
@@ -461,14 +461,14 @@ public sealed class BpmnXmlReader
                             break;
                         }
 
-                        context.Report(BpmnImportIssueSeverity.Degraded, $"End event '{id}' declares a cancel event definition but is not inside a transaction; it read as a plain end event.", id);
+                        context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.CancelOutsideTransaction, $"End event '{id}' declares a cancel event definition but is not inside a transaction; it read as a plain end event.", id);
                         elements.Add(new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(child)));
                         break;
                     }
                     var isTerminate = child.Elements(BpmnXmlNames.Model + "terminateEventDefinition").Any();
                     var otherDefinitions = child.Elements().Where(IsEventDefinition).Any(definition => definition.Name.LocalName != "terminateEventDefinition");
                     if (otherDefinitions)
-                        context.Report(BpmnImportIssueSeverity.Degraded, $"End event '{id}' declares unsupported event definitions; it read as a {(isTerminate ? "terminate" : "plain")} end event.", id);
+                        context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.EventDefinitionUnsupported, $"End event '{id}' declares unsupported event definitions; it read as a {(isTerminate ? "terminate" : "plain")} end event.", id);
                     elements.Add(new BpmnElement(
                         id,
                         BpmnElementTypes.EndEvent,
@@ -499,7 +499,7 @@ public sealed class BpmnXmlReader
                         var name = ResolveMessageSignalName(messageThrowDefinition, BpmnEventDefinitionTypes.Message, messageSignalNames);
                         if (name is null)
                         {
-                            context.Report(BpmnImportIssueSeverity.Dropped, $"Message throw event '{id}' declares a message event definition with no resolvable name (missing or unresolvable messageRef); a throw must say what it publishes, so it was dropped.", id);
+                            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.MessageNameUnresolved, $"Message throw event '{id}' declares a message event definition with no resolvable name (missing or unresolvable messageRef); a throw must say what it publishes, so it was dropped.", id);
                             break;
                         }
 
@@ -515,7 +515,7 @@ public sealed class BpmnXmlReader
                     {
                         if (LinkNameOf(linkThrowDefinition) is not { } linkName)
                         {
-                            context.Report(BpmnImportIssueSeverity.Dropped, $"Link throw event '{id}' declares a link event definition with no name; a throw must say which catch it jumps to, so it was dropped.", id);
+                            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.LinkNameMissing, $"Link throw event '{id}' declares a link event definition with no name; a throw must say which catch it jumps to, so it was dropped.", id);
                             break;
                         }
 
@@ -530,7 +530,7 @@ public sealed class BpmnXmlReader
                         var name = ResolveMessageSignalName(signalThrowDefinition, BpmnEventDefinitionTypes.Signal, messageSignalNames);
                         if (name is null)
                         {
-                            context.Report(BpmnImportIssueSeverity.Dropped, $"Signal throw event '{id}' declares a signal event definition with no resolvable name (missing or unresolvable signalRef); a throw must say what it broadcasts, so it was dropped.", id);
+                            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.SignalNameUnresolved, $"Signal throw event '{id}' declares a signal event definition with no resolvable name (missing or unresolvable signalRef); a throw must say what it broadcasts, so it was dropped.", id);
                             break;
                         }
 
@@ -614,7 +614,7 @@ public sealed class BpmnXmlReader
                     var targetRef = (string?)child.Attribute("targetRef");
                     if (sourceRef is null || targetRef is null)
                     {
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Sequence flow '{id}' is missing sourceRef/targetRef and was dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.SequenceFlowRefMissing, $"Sequence flow '{id}' is missing sourceRef/targetRef and was dropped.", id);
                         break;
                     }
 
@@ -633,7 +633,7 @@ public sealed class BpmnXmlReader
                     // the rest have nowhere to go in the model, so they are dropped and said to be, rather than
                     // retained for the writer, which emits one expression per flow, to discard without a word.
                     if (sourceExpressions.Length > 1)
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Sequence flow '{id}' declares {sourceExpressions.Length} conditionExpression elements; BPMN allows at most one, so {(authoredExpression is null ? "the outcome predicate was kept" : "the first author's expression was read")} and the rest were dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.SequenceFlowConditionDuplicate, $"Sequence flow '{id}' declares {sourceExpressions.Length} conditionExpression elements; BPMN allows at most one, so {(authoredExpression is null ? "the outcome predicate was kept" : "the first author's expression was read")} and the rest were dropped.", id);
 
                     // An expression-only flow is a supported construct: the host evaluates it through the
                     // condition port (ADR 0011). Whether a host can is a capability, which graph build checks
@@ -689,9 +689,9 @@ public sealed class BpmnXmlReader
                             Script = taskType == BpmnElementTypes.ScriptTask ? context.CaptureScript(child, ScriptOf(child)) : null
                         });
                         if (taskType == BpmnElementTypes.ScriptTask && child.Elements(BpmnXmlNames.Model + "script").Count() is > 1 and var scriptCount)
-                            context.Report(BpmnImportIssueSeverity.Dropped, $"Script task '{id}' declares {scriptCount} script elements; BPMN allows at most one, so the first was read and the rest were dropped.", id);
+                            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ScriptTaskScriptDuplicate, $"Script task '{id}' declares {scriptCount} script elements; BPMN allows at most one, so the first was read and the rest were dropped.", id);
                         if (taskType != BpmnElementTypes.Task)
-                            context.Report(BpmnImportIssueSeverity.Info, $"{Capitalize(localName)} '{id}' declares no implementation; the host must supply the work bound to it.", id);
+                            context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.TaskImplementationMissing, $"{Capitalize(localName)} '{id}' declares no implementation; the host must supply the work bound to it.", id);
                         break;
                     }
 
@@ -710,7 +710,7 @@ public sealed class BpmnXmlReader
                         or "multiInstanceLoopCharacteristics" or "standardLoopCharacteristics")
                         break;
 
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"BPMN element <{localName}>{(id is null ? "" : $" '{id}'")} is not part of the model this reader builds and was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ElementUnsupported, $"BPMN element <{localName}>{(id is null ? "" : $" '{id}'")} is not part of the model this reader builds and was dropped.", id);
                     break;
                 }
             }
@@ -765,7 +765,7 @@ public sealed class BpmnXmlReader
         {
             elements.Remove(orphan);
             context.DropBindingsFor(orphan);
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Activity '{orphan.ElementId}' is marked isForCompensation but is referenced by no compensation boundary; it cannot take part in normal flow and was dropped.", orphan.ElementId);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.CompensationHandlerUnreferenced, $"Activity '{orphan.ElementId}' is marked isForCompensation but is referenced by no compensation boundary; it cannot take part in normal flow and was dropped.", orphan.ElementId);
         }
 
         var finishedElements = elements
@@ -782,7 +782,7 @@ public sealed class BpmnXmlReader
         {
             var connected = elementIds.Contains(flow.SourceRef) && elementIds.Contains(flow.TargetRef);
             if (!connected)
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Sequence flow '{flow.FlowId}' references a dropped element and was dropped with it.", flow.FlowId);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.SequenceFlowElementDropped, $"Sequence flow '{flow.FlowId}' references a dropped element and was dropped with it.", flow.FlowId);
             return connected;
         }).ToArray();
 
@@ -1030,7 +1030,7 @@ public sealed class BpmnXmlReader
         var code = ResolveEscalationRefCode(definition, escalationDeclarations);
         if (code is null)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Escalation throw event '{id}' declares no escalationRef; a throw must say what it escalates, so it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EscalationRefMissing, $"Escalation throw event '{id}' declares no escalationRef; a throw must say what it escalates, so it was dropped.", id);
             return null;
         }
 
@@ -1043,7 +1043,7 @@ public sealed class BpmnXmlReader
         var code = ResolveEscalationRefCode(definition, escalationDeclarations);
         if (code is null)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Escalation end event '{id}' declares no escalationRef; a throw must say what it escalates, so it read as a plain end event.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.EscalationRefMissing, $"Escalation end event '{id}' declares no escalationRef; a throw must say what it escalates, so it read as a plain end event.", id);
             return new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(element));
         }
 
@@ -1117,14 +1117,14 @@ public sealed class BpmnXmlReader
             .ToArray();
         if (starts.Length != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' body must declare exactly one start event; it declares {starts.Length}. It was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventSubprocessStartCount, $"Event subprocess '{id}' body must declare exactly one start event; it declares {starts.Length}. It was dropped.", id);
             return null;
         }
 
         var start = starts[0];
         if (start.EventDefinitions.Count != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' body start event must declare exactly one supported trigger definition (escalation, error, message, signal, or timer); it declares {start.EventDefinitions.Count}. It was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventSubprocessTriggerMissing, $"Event subprocess '{id}' body start event must declare exactly one supported trigger definition (escalation, error, message, signal, or timer); it declares {start.EventDefinitions.Count}. It was dropped.", id);
             return null;
         }
 
@@ -1137,14 +1137,14 @@ public sealed class BpmnXmlReader
             {
                 if (hasEscalationCatchAll)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' is a second code-less catch-all escalation event subprocess in its scope, which may carry at most one; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EscalationCatchAllDuplicate, $"Event subprocess '{id}' is a second code-less catch-all escalation event subprocess in its scope, which may carry at most one; it was dropped.", id);
                     return null;
                 }
                 hasEscalationCatchAll = true;
             }
             else if (!escalationCodes.Add(code))
             {
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' declares escalation code '{code}', which another event subprocess in its scope already claims; it was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EscalationCodeDuplicate, $"Event subprocess '{id}' declares escalation code '{code}', which another event subprocess in its scope already claims; it was dropped.", id);
                 return null;
             }
 
@@ -1158,7 +1158,7 @@ public sealed class BpmnXmlReader
             // violation would produce a shape no interpreter could run.
             if (!interrupting)
             {
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' is a non-interrupting error event subprocess; error events are always interrupting per BPMN, so it was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorNonInterrupting, $"Event subprocess '{id}' is a non-interrupting error event subprocess; error events are always interrupting per BPMN, so it was dropped.", id);
                 return null;
             }
 
@@ -1167,14 +1167,14 @@ public sealed class BpmnXmlReader
             {
                 if (hasErrorCatchAll)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' is a second code-less catch-all error event subprocess in its scope, which may carry at most one; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorCatchAllDuplicate, $"Event subprocess '{id}' is a second code-less catch-all error event subprocess in its scope, which may carry at most one; it was dropped.", id);
                     return null;
                 }
                 hasErrorCatchAll = true;
             }
             else if (!errorCodes.Add(errorCode))
             {
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' declares error code '{errorCode}', which another error event subprocess in its scope already claims; it was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorCodeDuplicate, $"Event subprocess '{id}' declares error code '{errorCode}', which another error event subprocess in its scope already claims; it was dropped.", id);
                 return null;
             }
 
@@ -1203,7 +1203,7 @@ public sealed class BpmnXmlReader
             return new EventSubprocessImport(listenerRef);
         }
 
-        context.Report(BpmnImportIssueSeverity.Dropped, $"Event subprocess '{id}' body start event declares an unsupported trigger definition '{definition.Type}'; only escalation, error, message, signal, and timer triggers are supported. It was dropped.", id);
+        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Event subprocess '{id}' body start event declares an unsupported trigger definition '{definition.Type}'; only escalation, error, message, signal, and timer triggers are supported. It was dropped.", id);
         return null;
     }
 
@@ -1223,12 +1223,12 @@ public sealed class BpmnXmlReader
             var properties = ResolveCatchTimerProperties(timerDefinition);
             if (properties is null)
             {
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Event subprocess '{id}' body start declares a timer with no usable <timeDuration>, <timeDate> or <timeCycle>; it read as a plain start and the event subprocess was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.TimerScheduleMissing, $"Event subprocess '{id}' body start declares a timer with no usable <timeDuration>, <timeDate> or <timeCycle>; it read as a plain start and the event subprocess was dropped.", id);
                 return null;
             }
             // The interpreter re-arms a non-interrupting listener after every fire and cannot yet count them.
             if (properties.TryGetValue(BpmnEventDefinitionProperties.Repetitions, out var repetitions) && !((bool?)child.Attribute("isInterrupting") ?? true))
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Event subprocess '{id}' body start declares a non-interrupting timer cycle of {repetitions} repetitions; it re-arms after every fire without end, because the repetition count is not honoured yet.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.TimerRepetitionsIgnored, $"Event subprocess '{id}' body start declares a non-interrupting timer cycle of {repetitions} repetitions; it re-arms after every fire without end, because the repetition count is not honoured yet.", id);
             return new BpmnEventDefinition(BpmnEventDefinitionTypes.Timer, properties);
         }
 
@@ -1240,7 +1240,7 @@ public sealed class BpmnXmlReader
         var name = ResolveMessageSignalName(definition, type, messageSignalNames);
         if (name is null)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Event subprocess '{id}' body start declares a {type} event definition with no resolvable name; it read as a plain start and the event subprocess was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, NameUnresolvedCode(type), $"Event subprocess '{id}' body start declares a {type} event definition with no resolvable name; it read as a plain start and the event subprocess was dropped.", id);
             return null;
         }
 
@@ -1272,7 +1272,7 @@ public sealed class BpmnXmlReader
     {
         if (definitions.Count != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Start event '{id}' declares {definitions.Count} event definitions; only a single timer, message, or signal definition is supported, so it read as a plain start event.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.EventDefinitionCount, $"Start event '{id}' declares {definitions.Count} event definitions; only a single timer, message, or signal definition is supported, so it read as a plain start event.", id);
             return null;
         }
 
@@ -1286,7 +1286,7 @@ public sealed class BpmnXmlReader
                 var name = ResolveMessageSignalName(definition, type, messageSignalNames);
                 if (name is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Degraded, $"Start event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref); it read as a plain start event.", id);
+                    context.Report(BpmnImportIssueSeverity.Degraded, NameUnresolvedCode(type), $"Start event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref); it read as a plain start event.", id);
                     return null;
                 }
 
@@ -1297,14 +1297,14 @@ public sealed class BpmnXmlReader
                 var properties = ResolveStartTimerProperties(definition);
                 if (properties is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Degraded, $"Start event '{id}' declares a timer event definition with no usable <timeCycle> or <timeDate>; only a cycle (an ISO-8601 repeating interval R[n]/[start/]duration, a duration, or a cron expression) or a date is supported, so it read as a plain start event.", id);
+                    context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.TimerScheduleMissing, $"Start event '{id}' declares a timer event definition with no usable <timeCycle> or <timeDate>; only a cycle (an ISO-8601 repeating interval R[n]/[start/]duration, a duration, or a cron expression) or a date is supported, so it read as a plain start event.", id);
                     return null;
                 }
 
                 return new BpmnEventDefinition(BpmnEventDefinitionTypes.Timer, properties);
             }
             default:
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Start event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, and signal start events are supported, so it read as a plain start event.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Start event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, and signal start events are supported, so it read as a plain start event.", id);
                 return null;
         }
     }
@@ -1322,7 +1322,7 @@ public sealed class BpmnXmlReader
         var definitions = element.Elements().Where(IsEventDefinition).ToArray();
         if (definitions.Length != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Intermediate catch event '{id}' declares {definitions.Length} event definitions; exactly one timer, message, signal, or link definition is required, so it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionCount, $"Intermediate catch event '{id}' declares {definitions.Length} event definitions; exactly one timer, message, signal, or link definition is required, so it was dropped.", id);
             return null;
         }
 
@@ -1335,7 +1335,7 @@ public sealed class BpmnXmlReader
                 // A link catch is where a link throw of its name lands; it binds no work.
                 if (LinkNameOf(definition) is not { } linkName)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Link catch event '{id}' declares a link event definition with no name; no throw could jump to it, so it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.LinkNameMissing, $"Link catch event '{id}' declares a link event definition with no name; no throw could jump to it, so it was dropped.", id);
                     return null;
                 }
 
@@ -1348,7 +1348,7 @@ public sealed class BpmnXmlReader
                 var name = ResolveMessageSignalName(definition, type, messageSignalNames);
                 if (name is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Intermediate catch event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref), so it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, NameUnresolvedCode(type), $"Intermediate catch event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref), so it was dropped.", id);
                     return null;
                 }
 
@@ -1362,7 +1362,7 @@ public sealed class BpmnXmlReader
                 var properties = ResolveCatchTimerProperties(definition);
                 if (properties is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Intermediate catch event '{id}' declares a timer event definition with no usable <timeDuration>, <timeDate> or <timeCycle>, so it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.TimerScheduleMissing, $"Intermediate catch event '{id}' declares a timer event definition with no usable <timeDuration>, <timeDate> or <timeCycle>, so it was dropped.", id);
                     return null;
                 }
 
@@ -1370,7 +1370,7 @@ public sealed class BpmnXmlReader
                 return new CatchEventImport(new BpmnEventDefinition(BpmnEventDefinitionTypes.Timer, properties), bindingRef);
             }
             default:
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Intermediate catch event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, and signal catch events are supported, so it was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Intermediate catch event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, and signal catch events are supported, so it was dropped.", id);
                 return null;
         }
     }
@@ -1401,32 +1401,32 @@ public sealed class BpmnXmlReader
         var attachedToRef = ((string?)element.Attribute("attachedToRef"))?.Trim();
         if (string.IsNullOrWhiteSpace(attachedToRef))
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' declares no attachedToRef host and was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostMissing, $"Boundary event '{id}' declares no attachedToRef host and was dropped.", id);
             return null;
         }
 
         if (!elementsById.TryGetValue(attachedToRef, out var host))
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' is attached to '{attachedToRef}', which is not an element of this process, and was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostUnknown, $"Boundary event '{id}' is attached to '{attachedToRef}', which is not an element of this process, and was dropped.", id);
             return null;
         }
 
         if (!IsBoundaryHost(host.ElementType))
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' is attached to '{attachedToRef}' ({host.ElementType}), which is not an activity a boundary event can attach to, and was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostNotActivity, $"Boundary event '{id}' is attached to '{attachedToRef}' ({host.ElementType}), which is not an activity a boundary event can attach to, and was dropped.", id);
             return null;
         }
 
         if (host.BindingRef is null)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' is attached to host '{attachedToRef}', which binds no work for a boundary to interrupt, and was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostWithoutWork, $"Boundary event '{id}' is attached to host '{attachedToRef}', which binds no work for a boundary to interrupt, and was dropped.", id);
             return null;
         }
 
         var definitions = element.Elements().Where(IsEventDefinition).ToArray();
         if (definitions.Length != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' declares {definitions.Length} event definitions; exactly one timer, message, signal, or error definition is required, so it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionCount, $"Boundary event '{id}' declares {definitions.Length} event definitions; exactly one timer, message, signal, or error definition is required, so it was dropped.", id);
             return null;
         }
 
@@ -1443,7 +1443,7 @@ public sealed class BpmnXmlReader
                 var handlerId = ResolveCompensationHandler(id, associations, elementsById, flowParticipantIds);
                 if (handlerId is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Compensation boundary event '{id}' has no association to a flow-less compensation handler activity and was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.CompensationHandlerMissing, $"Compensation boundary event '{id}' has no association to a flow-less compensation handler activity and was dropped.", id);
                     return null;
                 }
 
@@ -1457,13 +1457,13 @@ public sealed class BpmnXmlReader
                 // A cancel boundary attaches only to a transaction, at most one per transaction.
                 if (!host.IsTransaction)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Cancel boundary event '{id}' is attached to '{attachedToRef}', which is not a transaction; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostNotTransaction, $"Cancel boundary event '{id}' is attached to '{attachedToRef}', which is not a transaction; it was dropped.", id);
                     return null;
                 }
 
                 if (!transactionHostsWithCancelBoundary.Add(attachedToRef))
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Cancel boundary event '{id}' is a second cancel boundary on transaction '{attachedToRef}', which may carry at most one; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryCancelDuplicate, $"Cancel boundary event '{id}' is a second cancel boundary on transaction '{attachedToRef}', which may carry at most one; it was dropped.", id);
                     return null;
                 }
 
@@ -1479,7 +1479,7 @@ public sealed class BpmnXmlReader
                 if (!StringComparer.Ordinal.Equals(host.ElementType, BpmnElementTypes.SubProcess)
                     && !StringComparer.Ordinal.Equals(host.ElementType, BpmnElementTypes.CallActivity))
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Escalation boundary event '{id}' is attached to '{attachedToRef}' ({host.ElementType}), which contains no process that could escalate outward; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.BoundaryHostCannotEscalate, $"Escalation boundary event '{id}' is attached to '{attachedToRef}' ({host.ElementType}), which contains no process that could escalate outward; it was dropped.", id);
                     return null;
                 }
 
@@ -1488,7 +1488,7 @@ public sealed class BpmnXmlReader
                 {
                     if (!escalationCatchAllHosts.Add(attachedToRef))
                     {
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Escalation boundary event '{id}' is a second code-less catch-all on host '{attachedToRef}', which may carry at most one; it was dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EscalationCatchAllDuplicate, $"Escalation boundary event '{id}' is a second code-less catch-all on host '{attachedToRef}', which may carry at most one; it was dropped.", id);
                         return null;
                     }
                 }
@@ -1497,7 +1497,7 @@ public sealed class BpmnXmlReader
                     var codes = escalationCodesByHost.TryGetValue(attachedToRef, out var existing) ? existing : escalationCodesByHost[attachedToRef] = new HashSet<string>(StringComparer.Ordinal);
                     if (!codes.Add(code))
                     {
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Escalation boundary event '{id}' declares code '{code}', which another escalation boundary on host '{attachedToRef}' already claims; it was dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EscalationCodeDuplicate, $"Escalation boundary event '{id}' declares code '{code}', which another escalation boundary on host '{attachedToRef}' already claims; it was dropped.", id);
                         return null;
                     }
                 }
@@ -1511,7 +1511,7 @@ public sealed class BpmnXmlReader
             {
                 if (!cancelActivity)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' is a non-interrupting error boundary, which BPMN does not allow; it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorNonInterrupting, $"Boundary event '{id}' is a non-interrupting error boundary, which BPMN does not allow; it was dropped.", id);
                     return null;
                 }
 
@@ -1522,7 +1522,7 @@ public sealed class BpmnXmlReader
                 {
                     if (!errorCatchAllHosts.Add(attachedToRef))
                     {
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Error boundary event '{id}' is a second code-less catch-all on host '{attachedToRef}', which may carry at most one; it was dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorCatchAllDuplicate, $"Error boundary event '{id}' is a second code-less catch-all on host '{attachedToRef}', which may carry at most one; it was dropped.", id);
                         return null;
                     }
                 }
@@ -1531,7 +1531,7 @@ public sealed class BpmnXmlReader
                     var errorCodes = errorCodesByHost.TryGetValue(attachedToRef, out var existingErrorCodes) ? existingErrorCodes : errorCodesByHost[attachedToRef] = new HashSet<string>(StringComparer.Ordinal);
                     if (!errorCodes.Add(errorCode))
                     {
-                        context.Report(BpmnImportIssueSeverity.Dropped, $"Error boundary event '{id}' declares error code '{errorCode}', which another error boundary on host '{attachedToRef}' already claims; it was dropped.", id);
+                        context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.ErrorCodeDuplicate, $"Error boundary event '{id}' declares error code '{errorCode}', which another error boundary on host '{attachedToRef}' already claims; it was dropped.", id);
                         return null;
                     }
                 }
@@ -1548,7 +1548,7 @@ public sealed class BpmnXmlReader
                 var name = ResolveMessageSignalName(definition, type, messageSignalNames);
                 if (name is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref), so it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, NameUnresolvedCode(type), $"Boundary event '{id}' declares a {type} event definition with no resolvable name (missing or unresolvable {type}Ref), so it was dropped.", id);
                     return null;
                 }
 
@@ -1565,13 +1565,13 @@ public sealed class BpmnXmlReader
                 var properties = ResolveCatchTimerProperties(definition);
                 if (properties is null)
                 {
-                    context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' declares a timer event definition with no usable <timeDuration>, <timeDate> or <timeCycle>, so it was dropped.", id);
+                    context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.TimerScheduleMissing, $"Boundary event '{id}' declares a timer event definition with no usable <timeDuration>, <timeDate> or <timeCycle>, so it was dropped.", id);
                     return null;
                 }
 
                 // A timer boundary fires once; re-arming a non-interrupting one for the cycle's later occurrences is not supported yet.
                 if (properties.ContainsKey(BpmnEventDefinitionProperties.Cycle) && !cancelActivity)
-                    context.Report(BpmnImportIssueSeverity.Degraded, $"Non-interrupting boundary event '{id}' declares a timer cycle; it fires once, at the cycle's first occurrence, because re-arming for later occurrences is not supported yet.", id);
+                    context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.TimerCycleFiresOnce, $"Non-interrupting boundary event '{id}' declares a timer cycle; it fires once, at the cycle's first occurrence, because re-arming for later occurrences is not supported yet.", id);
 
                 var timerBindingRef = context.Bind(TimerWaitFor(processId, id, context.BindingRefFor(id), BpmnBindingSlot.Primary, properties));
                 return new BpmnElement(id, BpmnElementTypes.BoundaryEvent, name: NameOf(element), bindingRef: timerBindingRef,
@@ -1579,7 +1579,7 @@ public sealed class BpmnXmlReader
                     attachedToRef: attachedToRef, cancelActivity: cancelActivity);
             }
             default:
-                context.Report(BpmnImportIssueSeverity.Dropped, $"Boundary event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, signal, error, escalation, compensation, and cancel boundary events are supported, so it was dropped.", id);
+                context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Boundary event '{id}' declares an unsupported '{definition.Name.LocalName}'; only timer, message, signal, error, escalation, compensation, and cancel boundary events are supported, so it was dropped.", id);
                 return null;
         }
     }
@@ -1632,14 +1632,14 @@ public sealed class BpmnXmlReader
         var definitions = element.Elements().Where(IsEventDefinition).ToArray();
         if (definitions.Length != 1 || definitions[0].Name.LocalName != "compensateEventDefinition")
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Intermediate throw event '{id}' does not declare exactly one compensate event definition; only compensate throw events are supported here, so it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Intermediate throw event '{id}' does not declare exactly one compensate event definition; only compensate throw events are supported here, so it was dropped.", id);
             return null;
         }
 
         var activityRef = ((string?)definitions[0].Attribute("activityRef"))?.Trim();
         if (activityRef is { Length: > 0 } && !(readElementIds.Contains(activityRef) && compensationHostIds.Contains(activityRef)))
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, $"Compensate throw event '{id}' targets activityRef '{activityRef}', which is not an element with an attached compensation boundary; it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.CompensationTargetUnknown, $"Compensate throw event '{id}' targets activityRef '{activityRef}', which is not an element with an attached compensation boundary; it was dropped.", id);
             return null;
         }
 
@@ -1662,7 +1662,7 @@ public sealed class BpmnXmlReader
         var activityRef = ((string?)element.Element(BpmnXmlNames.Model + "compensateEventDefinition")?.Attribute("activityRef"))?.Trim();
         if (activityRef is { Length: > 0 } && !(readElementIds.Contains(activityRef) && compensationHostIds.Contains(activityRef)))
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Compensate end event '{id}' targets activityRef '{activityRef}', which is not an element with an attached compensation boundary; it read as a plain end event.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.CompensationTargetUnknown, $"Compensate end event '{id}' targets activityRef '{activityRef}', which is not an element with an attached compensation boundary; it read as a plain end event.", id);
             return new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(element));
         }
 
@@ -1703,7 +1703,7 @@ public sealed class BpmnXmlReader
         if (!string.IsNullOrWhiteSpace(calledElement))
             properties[CalledElementPropertyKey] = calledElement;
         else
-            context.Report(BpmnImportIssueSeverity.Info, $"Call activity '{id}' names no calledElement; the host must decide which process it calls.", id);
+            context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.CallActivityCalledElementMissing, $"Call activity '{id}' names no calledElement; the host must decide which process it calls.", id);
 
         var bindingRef = context.Bind(new BpmnWorkBinding.CallProcess(processId, id, context.BindingRefFor(id), BpmnBindingSlot.Primary,
             string.IsNullOrWhiteSpace(calledElement) ? null : calledElement, waitForCompletion));
@@ -1727,13 +1727,13 @@ public sealed class BpmnXmlReader
         if (element.Element(BpmnXmlNames.Model + "multiInstanceLoopCharacteristics") is not { } loop)
         {
             if (element.Element(BpmnXmlNames.Model + "standardLoopCharacteristics") is not null)
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares standardLoopCharacteristics, which this model does not represent; it read without loop characteristics.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopStandardUnsupported, $"Element '{id}' declares standardLoopCharacteristics, which this model does not represent; it read without loop characteristics.", id);
             return null;
         }
 
         if (!isActivity)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares multi-instance loop characteristics but is not an activity, which is the only thing BPMN allows them on; it read without loop characteristics.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopNotActivity, $"Element '{id}' declares multi-instance loop characteristics but is not an activity, which is the only thing BPMN allows them on; it read without loop characteristics.", id);
             return null;
         }
 
@@ -1743,7 +1743,7 @@ public sealed class BpmnXmlReader
         {
             if (!declaredVariableNames.Contains(collection))
             {
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares a collection multi-instance over '{collection}', which is not a declared variable of its container; it read without loop characteristics.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopCollectionUnknown, $"Element '{id}' declares a collection multi-instance over '{collection}', which is not a declared variable of its container; it read without loop characteristics.", id);
                 return null;
             }
 
@@ -1752,7 +1752,7 @@ public sealed class BpmnXmlReader
                 : BpmnLoopCharacteristics.DefaultItemVariable;
             if (StringComparer.Ordinal.Equals(itemVariable, BpmnLoopCharacteristics.LoopIndexVariable))
             {
-                context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares a collection multi-instance whose item variable is the reserved '{BpmnLoopCharacteristics.LoopIndexVariable}' key; it read without loop characteristics.", id);
+                context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopItemVariableReserved, $"Element '{id}' declares a collection multi-instance whose item variable is the reserved '{BpmnLoopCharacteristics.LoopIndexVariable}' key; it read without loop characteristics.", id);
                 return null;
             }
 
@@ -1766,7 +1766,7 @@ public sealed class BpmnXmlReader
                 StringComparer.Ordinal.Equals(attribute.Name.LocalName, "collection")
                 && attribute.Name.Namespace != XNamespace.None) is { } foreignCollection)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares a collection multi-instance in vendor namespace '{foreignCollection.Name.NamespaceName}', but this read interprets '{context.Vendor.NamespaceName}'; it read without loop characteristics.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopVendorNamespaceForeign, $"Element '{id}' declares a collection multi-instance in vendor namespace '{foreignCollection.Name.NamespaceName}', but this read interprets '{context.Vendor.NamespaceName}'; it read without loop characteristics.", id);
             return null;
         }
 
@@ -1775,7 +1775,7 @@ public sealed class BpmnXmlReader
             !int.TryParse(cardinalityText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cardinality) ||
             cardinality < 1)
         {
-            context.Report(BpmnImportIssueSeverity.Degraded, $"Element '{id}' declares multi-instance loop characteristics without a positive integer <loopCardinality>; only a literal cardinality is representable, so it read without loop characteristics.", id);
+            context.Report(BpmnImportIssueSeverity.Degraded, BpmnImportIssueCodes.LoopCardinalityInvalid, $"Element '{id}' declares multi-instance loop characteristics without a positive integer <loopCardinality>; only a literal cardinality is representable, so it read without loop characteristics.", id);
             return null;
         }
 
@@ -1785,6 +1785,9 @@ public sealed class BpmnXmlReader
     // ---------------------------------------------------------------------------------------------------
     // Small helpers
     // ---------------------------------------------------------------------------------------------------
+
+    private static string NameUnresolvedCode(string type) =>
+        type == BpmnEventDefinitionTypes.Message ? BpmnImportIssueCodes.MessageNameUnresolved : BpmnImportIssueCodes.SignalNameUnresolved;
 
     /// <summary>Resolves a message or signal name through the root declaration index; <c>null</c> when the ref is missing, unresolvable, or names a blank declaration.</summary>
     private static string? ResolveMessageSignalName(XElement definition, string type, IReadOnlyDictionary<string, string> messageSignalNames)
@@ -2049,8 +2052,8 @@ public sealed class BpmnXmlReader
                 StringComparer.Ordinal.Equals(binding.ElementId, element.ElementId)
                 || StringComparer.Ordinal.Equals(binding.ProcessId, element.ElementId));
 
-        public void Report(BpmnImportIssueSeverity severity, string message, string? elementId = null, string? processId = null) =>
-            Issues.Add(new BpmnImportIssue(severity, message, elementId, processId ?? CurrentProcessId));
+        public void Report(BpmnImportIssueSeverity severity, string code, string message, string? elementId = null, string? processId = null) =>
+            Issues.Add(new BpmnImportIssue(severity, message, elementId, processId ?? CurrentProcessId) { Code = code });
 
         public void CountElement(string localName) =>
             _elementCounts[localName] = (_elementCounts.TryGetValue(localName, out var count) ? count : 0) + 1;

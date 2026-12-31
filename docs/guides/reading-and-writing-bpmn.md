@@ -58,6 +58,20 @@ if (dropped.Count > 0)
 }
 ```
 
+Every finding the reader reports also has a `Code`, a stable name for its kind from
+`BpmnImportIssueCodes`, such as `bpmn.import.boundary.host-unknown`. Use it to translate a finding, to
+link it to your own help, or to accept one kind and refuse another:
+
+```csharp
+var unexpected = analysis.Issues
+    .Where(i => i.Severity != BpmnImportIssueSeverity.Info)
+    .Where(i => i.Code != BpmnImportIssueCodes.TimerCycleFiresOnce);
+```
+
+The code says what was found and the severity what it cost, so one code can come with different
+severities: an unresolved message name drops a throw event and degrades an end event. Do not match on
+`Message`. Its wording may change in any release, while changing a code is a breaking change.
+
 There is no fourth severity for "error". A document the reader cannot parse at all is not a finding;
 it is a failure of the read. Findings describe documents that parsed.
 

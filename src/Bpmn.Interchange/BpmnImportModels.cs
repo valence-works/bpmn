@@ -25,7 +25,15 @@ public sealed record BpmnImportIssue(
     BpmnImportIssueSeverity Severity,
     string Message,
     string? ElementId = null,
-    string? ProcessId = null);
+    string? ProcessId = null)
+{
+    /// <summary>
+    /// A stable, machine-readable name for the kind of finding, from <see cref="BpmnImportIssueCodes"/>. Every
+    /// finding the reader reports has one; it is <c>null</c> only on an issue somebody else built without it.
+    /// The code is part of the equality of two issues, although it is not a positional value.
+    /// </summary>
+    public string? Code { get; init; }
+}
 
 /// <summary>How much of an element's authored meaning survived the read.</summary>
 public enum BpmnImportIssueSeverity

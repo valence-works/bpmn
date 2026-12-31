@@ -182,7 +182,7 @@ dotnet run --project tools/Bpmn.Schema.Generator -- .
 `BpmnXmlReader` (`Read`, `Analyze`) and `BpmnXmlWriter` (`Write`), plus:
 
 - **Results**: `BpmnImportResult`, `BpmnImportAnalysis`, `BpmnImportIssue`,
-  `BpmnImportIssueSeverity`, `BpmnRetainedElement`.
+  `BpmnImportIssueSeverity`, `BpmnImportIssueCodes`, `BpmnRetainedElement`.
 - **Options**: `BpmnImportOptions`, `BpmnExportOptions`.
 - **Bindings**: the `BpmnWorkBinding` family and `BpmnBindingSlot`.
 - **Failure**: `BpmnInterchangeException`, raised only for a document that cannot be read at all.
