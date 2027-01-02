@@ -1317,7 +1317,7 @@ public sealed class BpmnInterpreter
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         return JsonSerializer.SerializeToElement(
             new EscalationPayloadShape(code.Trim(), string.IsNullOrWhiteSpace(name) ? null : name.Trim()),
-            EscalationPayloadOptions);
+            EscalationPayloadJsonContext.Default.EscalationPayloadShape);
     }
 
     /// <summary>
@@ -1338,14 +1338,6 @@ public sealed class BpmnInterpreter
             : null;
         return code is not null;
     }
-
-    private static readonly JsonSerializerOptions EscalationPayloadOptions = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    };
-
-    /// <summary>The escalation payload shape: the required matching <c>code</c> and an optional display <c>name</c>.</summary>
-    private sealed record EscalationPayloadShape(string Code, string? Name = null);
 
     /// <summary>
     /// Handles a transaction that completed with the <c>Cancelled</c> outcome, in the enclosing

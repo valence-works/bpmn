@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>The BPMN 2.0 token-semantics interpreter: a pure, synchronous state transition function over a process graph. Gateways, events, boundary events, subprocesses, multi-instance, compensation, transactions and escalation. No dependencies, no clock, no I/O.</Description>
+    <!-- Turns on the trim and AOT analyzers. Their findings fail the build, so the promise cannot rot. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL3050</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Bpmn.Model/Bpmn.Model.csproj" />

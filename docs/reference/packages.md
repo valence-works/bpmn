@@ -90,6 +90,18 @@ project under `src/` is treated as a design defect rather than a version bump.
 Two consequences you get for free: no diamond conflicts with whatever your application already uses,
 and no transitive CVE arriving through this library.
 
+## Trimming and Native AOT
+
+`Bpmn.Model`, `Bpmn.Interchange` and `Bpmn.Semantics` are marked as compatible with trimming and Native
+AOT, and an application that references them publishes without warnings from them. The build of the three
+packages fails on a call that needs reflection-based serialization.
+
+`Bpmn.Runtime.InMemory` is not marked: its `InMemoryVariables` wraps arbitrary values with the
+reflection-based serializer.
+
+A host that stores definitions, execution state or work bindings as JSON in such an application needs
+a source-generated `JsonSerializerContext` of its own for those types.
+
 ## `Bpmn.Model`
 
 The types everything else is expressed in.
