@@ -1630,9 +1630,16 @@ public sealed class BpmnXmlReader
     {
         var id = IdOf(element)!;
         var definitions = element.Elements().Where(IsEventDefinition).ToArray();
-        if (definitions.Length != 1 || definitions[0].Name.LocalName != "compensateEventDefinition")
+        var notCompensate = $"Intermediate throw event '{id}' does not declare exactly one compensate event definition; only compensate throw events are supported here, so it was dropped.";
+        if (definitions.Length != 1)
         {
-            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, $"Intermediate throw event '{id}' does not declare exactly one compensate event definition; only compensate throw events are supported here, so it was dropped.", id);
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionCount, notCompensate, id);
+            return null;
+        }
+
+        if (definitions[0].Name.LocalName != "compensateEventDefinition")
+        {
+            context.Report(BpmnImportIssueSeverity.Dropped, BpmnImportIssueCodes.EventDefinitionUnsupported, notCompensate, id);
             return null;
         }
 

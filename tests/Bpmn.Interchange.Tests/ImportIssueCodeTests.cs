@@ -105,6 +105,8 @@ public sealed partial class ImportIssueCodeTests
         { BpmnImportIssueCodes.SequenceFlowConditionDuplicate, BpmnImportIssueSeverity.Dropped, "X", """<bpmn:sequenceFlow id="X" sourceRef="Work" targetRef="Other"><bpmn:conditionExpression>a</bpmn:conditionExpression><bpmn:conditionExpression>b</bpmn:conditionExpression></bpmn:sequenceFlow>""" },
         { BpmnImportIssueCodes.EventDefinitionCount, BpmnImportIssueSeverity.Degraded, "X", """<bpmn:startEvent id="X"><bpmn:timerEventDefinition /><bpmn:messageEventDefinition /></bpmn:startEvent>""" },
         { BpmnImportIssueCodes.EventDefinitionCount, BpmnImportIssueSeverity.Dropped, "X", """<bpmn:intermediateCatchEvent id="X"></bpmn:intermediateCatchEvent>""" },
+        { BpmnImportIssueCodes.EventDefinitionCount, BpmnImportIssueSeverity.Dropped, "X", """<bpmn:intermediateThrowEvent id="X"></bpmn:intermediateThrowEvent>""" },
+        { BpmnImportIssueCodes.EventDefinitionCount, BpmnImportIssueSeverity.Dropped, "X", """<bpmn:intermediateThrowEvent id="X"><bpmn:compensateEventDefinition /><bpmn:compensateEventDefinition /></bpmn:intermediateThrowEvent>""" },
         { BpmnImportIssueCodes.EventDefinitionCount, BpmnImportIssueSeverity.Dropped, "X", """<bpmn:boundaryEvent id="X" attachedToRef="Work"></bpmn:boundaryEvent>""" },
         { BpmnImportIssueCodes.EventDefinitionUnsupported, BpmnImportIssueSeverity.Degraded, "X", """<bpmn:startEvent id="X"><bpmn:conditionalEventDefinition /></bpmn:startEvent>""" },
         { BpmnImportIssueCodes.EventDefinitionUnsupported, BpmnImportIssueSeverity.Degraded, "X", """<bpmn:endEvent id="X"><bpmn:conditionalEventDefinition /></bpmn:endEvent>""" },
