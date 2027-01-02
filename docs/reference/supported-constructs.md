@@ -176,7 +176,7 @@ graph-build time.
 | Construct | Status | Notes |
 | --- | --- | --- |
 | `<definitions>` metadata | Supported | Id, target namespace, exporter, exporter version, and `expressionLanguage`, which is also copied onto every process as its default expression language. No XPath default is assumed when the document declares none. |
-| Root `<message>`, `<signal>`, `<error>`, `<escalation>` | Supported | Matching is on the **name** for messages and signals, and on the **code** for errors and escalations. An `<error>` without an `errorCode` is identified by its `id`. |
+| Root `<message>`, `<signal>`, `<error>`, `<escalation>` | Supported | Matching is on the **name** for messages and signals, and on the **code** for errors and escalations. An `<error>` without an `errorCode` is identified by its `id`. An `errorRef` or `escalationRef` that names no declaration is read as its own code, with an `Info` finding on the event. |
 | `<documentation>` | Supported | Retained, with `textFormat`. |
 | `extensionElements` (any vendor) | Supported | `camunda:*`, `zeebe:*`, `flowable:*` and anything else are retained verbatim as data and written back at their recorded position. |
 | Foreign attributes | Supported | Retained with their qualified names. |

@@ -84,6 +84,9 @@ public static class BpmnImportIssueCodes
     /// <summary>A counted timer cycle re-arms without end, because its repetition count is not honoured.</summary>
     public const string TimerRepetitionsIgnored = "bpmn.import.timer.repetitions-ignored";
 
+    /// <summary>An <c>errorRef</c> names no error this document declares, so the ref was read as the code.</summary>
+    public const string ErrorRefUndeclared = "bpmn.import.error.ref-undeclared";
+
     /// <summary>An error catcher is non-interrupting, which BPMN does not allow.</summary>
     public const string ErrorNonInterrupting = "bpmn.import.error.non-interrupting";
 
@@ -95,6 +98,9 @@ public static class BpmnImportIssueCodes
 
     /// <summary>An escalation throw or end event declares no <c>escalationRef</c>.</summary>
     public const string EscalationRefMissing = "bpmn.import.escalation.ref-missing";
+
+    /// <summary>An <c>escalationRef</c> names no escalation this document declares, so the ref was read as the code.</summary>
+    public const string EscalationRefUndeclared = "bpmn.import.escalation.ref-undeclared";
 
     /// <summary>Another catcher in the same place already claims this escalation code.</summary>
     public const string EscalationCodeDuplicate = "bpmn.import.escalation.code-duplicate";

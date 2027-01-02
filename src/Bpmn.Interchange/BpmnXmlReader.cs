@@ -339,6 +339,7 @@ public sealed class BpmnXmlReader
                     {
                         var code = ResolveEscalationRefCode(startEscalationDefinition, escalationDeclarations);
                         var properties = code is null ? null : EscalationProperties(code, ResolveEscalationRefName(startEscalationDefinition, escalationDeclarations));
+                        ReportUndeclaredEscalationRef("Escalation start event", id, startEscalationDefinition, escalationDeclarations, context);
                         elements.Add(new BpmnElement(id, BpmnElementTypes.StartEvent, name: NameOf(child),
                             eventDefinitions: [new BpmnEventDefinition(BpmnEventDefinitionTypes.Escalation, properties)],
                             cancelActivity: (bool?)child.Attribute("isInterrupting") ?? true));
@@ -346,6 +347,7 @@ public sealed class BpmnXmlReader
                     }
                     if (child.Element(BpmnXmlNames.Model + "errorEventDefinition") is { } startErrorDefinition)
                     {
+                        ReportUndeclaredErrorRef("Error start event", id, startErrorDefinition, errorDeclarations, context);
                         elements.Add(new BpmnElement(id, BpmnElementTypes.StartEvent, name: NameOf(child),
                             eventDefinitions: [ErrorDefinition(startErrorDefinition, errorDeclarations)],
                             properties: ErrorRefProperties(startErrorDefinition),
@@ -409,6 +411,7 @@ public sealed class BpmnXmlReader
                     // degraded: it throws an error with no code, which only a catch-all catches.
                     if (child.Element(BpmnXmlNames.Model + "errorEventDefinition") is { } errorEndDefinition)
                     {
+                        ReportUndeclaredErrorRef("Error end event", id, errorEndDefinition, errorDeclarations, context);
                         elements.Add(new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(child),
                             eventDefinitions: [ErrorDefinition(errorEndDefinition, errorDeclarations)],
                             properties: ErrorRefProperties(errorEndDefinition)));
@@ -1014,9 +1017,12 @@ public sealed class BpmnXmlReader
     // Event resolution
     // ---------------------------------------------------------------------------------------------------
 
+    private static string? EscalationRefOf(XElement definition) =>
+        ((string?)definition.Attribute("escalationRef"))?.Trim() is { Length: > 0 } escalationRef ? escalationRef : null;
+
     private static string? ResolveEscalationRefCode(XElement definition, IReadOnlyDictionary<string, EscalationDeclaration> escalationDeclarations)
     {
-        if (((string?)definition.Attribute("escalationRef"))?.Trim() is not { Length: > 0 } escalationRef)
+        if (EscalationRefOf(definition) is not { } escalationRef)
             return null;
 
         if (escalationDeclarations.TryGetValue(escalationRef, out var declaration))
@@ -1034,6 +1040,7 @@ public sealed class BpmnXmlReader
             return null;
         }
 
+        ReportUndeclaredEscalationRef("Escalation throw event", id, definition, escalationDeclarations, context);
         return new BpmnElement(id, BpmnElementTypes.IntermediateThrowEvent, name: NameOf(element),
             eventDefinitions: [new BpmnEventDefinition(BpmnEventDefinitionTypes.Escalation, EscalationProperties(code, ResolveEscalationRefName(definition, escalationDeclarations)))]);
     }
@@ -1047,6 +1054,7 @@ public sealed class BpmnXmlReader
             return new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(element));
         }
 
+        ReportUndeclaredEscalationRef("Escalation end event", id, definition, escalationDeclarations, context);
         return new BpmnElement(id, BpmnElementTypes.EndEvent, name: NameOf(element),
             eventDefinitions: [new BpmnEventDefinition(BpmnEventDefinitionTypes.Escalation, EscalationProperties(code, ResolveEscalationRefName(definition, escalationDeclarations)))]);
     }
@@ -1091,6 +1099,25 @@ public sealed class BpmnXmlReader
         return errorDeclarations.TryGetValue(errorRef, out var declaration)
             ? declaration.ErrorCode ?? declaration.Id
             : errorRef;
+    }
+
+    /// <summary>
+    /// Notes an <c>errorRef</c> that names no declared <c>&lt;error&gt;</c>. Reading the ref as its own code loses
+    /// nothing, so this is a note; but a mistyped ref reads the same way, and otherwise shows only at run time, as
+    /// an error that no catcher matches. Call it only for an event that is kept: a dropped one has its own finding.
+    /// A note inside a subprocess that is dropped as a whole stays, as every other finding in such a body does.
+    /// </summary>
+    private static void ReportUndeclaredErrorRef(string subject, string id, XElement definition, IReadOnlyDictionary<string, BpmnErrorDeclaration> errorDeclarations, ReadContext context)
+    {
+        if (ErrorRefOf(definition) is { } errorRef && !errorDeclarations.ContainsKey(errorRef))
+            context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.ErrorRefUndeclared, $"{subject} '{id}' references error '{errorRef}', which this document does not declare; the reference itself was read as the error code.", id);
+    }
+
+    /// <summary>Notes an <c>escalationRef</c> that names no declared <c>&lt;escalation&gt;</c>, for the reason <see cref="ReportUndeclaredErrorRef"/> gives.</summary>
+    private static void ReportUndeclaredEscalationRef(string subject, string id, XElement definition, IReadOnlyDictionary<string, EscalationDeclaration> escalationDeclarations, ReadContext context)
+    {
+        if (EscalationRefOf(definition) is { } escalationRef && !escalationDeclarations.ContainsKey(escalationRef))
+            context.Report(BpmnImportIssueSeverity.Info, BpmnImportIssueCodes.EscalationRefUndeclared, $"{subject} '{id}' references escalation '{escalationRef}', which this document does not declare; the reference itself was read as the escalation code.", id);
     }
 
     /// <summary>The listener binding an event subprocess arms, for a message, signal, or timer trigger; <c>null</c> for escalation and error, which are dormant catchers.</summary>
@@ -1248,7 +1275,7 @@ public sealed class BpmnXmlReader
     }
 
     private static string? ResolveEscalationRefName(XElement definition, IReadOnlyDictionary<string, EscalationDeclaration> escalationDeclarations) =>
-        ((string?)definition.Attribute("escalationRef"))?.Trim() is { Length: > 0 } escalationRef
+        EscalationRefOf(definition) is { } escalationRef
         && escalationDeclarations.TryGetValue(escalationRef, out var declaration)
             ? declaration.Name
             : null;
@@ -1502,6 +1529,7 @@ public sealed class BpmnXmlReader
                     }
                 }
 
+                ReportUndeclaredEscalationRef("Escalation boundary event", id, definition, escalationDeclarations, context);
                 var escalationProperties = code is null ? null : new Dictionary<string, string> { [BpmnEventDefinitionProperties.Code] = code };
                 return new BpmnElement(id, BpmnElementTypes.BoundaryEvent, name: NameOf(element),
                     eventDefinitions: [new BpmnEventDefinition(BpmnEventDefinitionTypes.Escalation, escalationProperties)],
@@ -1536,6 +1564,7 @@ public sealed class BpmnXmlReader
                     }
                 }
 
+                ReportUndeclaredErrorRef("Error boundary event", id, definition, errorDeclarations, context);
                 return new BpmnElement(id, BpmnElementTypes.BoundaryEvent, name: NameOf(element),
                     eventDefinitions: [ErrorDefinition(definition, errorDeclarations)],
                     properties: ErrorRefProperties(definition),

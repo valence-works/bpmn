@@ -125,8 +125,8 @@ public sealed class ErrorEventInterchangeTests
         end.EventDefinitions.Single().Type.ShouldBe(BpmnEventDefinitionTypes.Error);
         CodeOf(end).ShouldBe(expectedCode);
         ErrorRefOf(end).ShouldBe(errorRef.Length == 0 ? null : errorRef);
-        // A ref-less error end event is an uncoded throw, not a degraded one.
-        read.Analysis.Issues.ShouldNotContain(issue => issue.ElementId == "Failed");
+        // A ref-less error end event is an uncoded throw, not a degraded one; an undeclared ref is only noted.
+        read.Analysis.Issues.ShouldNotContain(issue => issue.ElementId == "Failed" && issue.Severity != BpmnImportIssueSeverity.Info);
     }
 
     private static string BoundaryWithId(string id, string errorRef) => $"""
